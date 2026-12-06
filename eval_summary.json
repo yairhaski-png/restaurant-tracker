@@ -1,0 +1,69 @@
+{
+  "images": 69,
+  "per_class": {
+    "table_empty": {
+      "found": 51,
+      "missed": 4,
+      "false_alarms": 9,
+      "recall_pct": 92.7
+    },
+    "table_waiting_order": {
+      "found": 142,
+      "missed": 11,
+      "false_alarms": 1,
+      "recall_pct": 92.8
+    },
+    "table_dining": {
+      "found": 1081,
+      "missed": 56,
+      "false_alarms": 52,
+      "recall_pct": 95.1
+    },
+    "table_dirty": {
+      "found": 153,
+      "missed": 17,
+      "false_alarms": 31,
+      "recall_pct": 90.0
+    },
+    "customer": {
+      "found": 2449,
+      "missed": 1373,
+      "false_alarms": 178,
+      "recall_pct": 64.1
+    },
+    "staff": {
+      "found": 127,
+      "missed": 69,
+      "false_alarms": 15,
+      "recall_pct": 64.8
+    }
+  },
+  "table_state_accuracy_pct_when_matched": 77.8,
+  "find_rate_by_truth_count": {
+    "4": 100.0,
+    "6": 100.0,
+    "7": 92.9,
+    "8": 100.0,
+    "10": 86.7,
+    "12": 100.0,
+    "26": 98.7,
+    "27": 97.0,
+    "28": 100.0,
+    "30": 92.8
+  },
+  "confusion_tables_only": {
+    "table_dining -> table_dining": 1067,
+    "table_waiting_order -> table_dining": 134,
+    "table_empty -> table_empty": 17,
+    "table_empty -> table_dirty": 22,
+    "table_dining -> table_waiting_order": 1,
+    "table_dirty -> table_dirty": 88,
+    "table_dining -> table_dirty": 12,
+    "table_dirty -> table_dining": 63,
+    "table_dining -> table_empty": 1,
+    "table_empty -> table_dining": 12,
+    "table_waiting_order -> table_waiting_order": 6,
+    "table_waiting_order -> table_dirty": 2,
+    "table_dirty -> table_empty": 2
+  }
+}

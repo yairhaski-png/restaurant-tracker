@@ -21,9 +21,11 @@ def build():
 
 
 if __name__ == "__main__":
+    # Render and most PaaS platforms expose the public port via $PORT; keep TRACKER_PORT for local use.
+    port = int(os.environ.get("PORT") or os.environ.get("TRACKER_PORT") or "8000")
     uvicorn.run(
         build(),
         host=os.environ.get("TRACKER_HOST", "0.0.0.0"),
-        port=int(os.environ.get("TRACKER_PORT", "8000")),
+        port=port,
         log_level="warning",
     )

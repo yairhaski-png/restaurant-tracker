@@ -9,7 +9,7 @@ Classes: 0 table_empty, 1 table_waiting_order, 2 table_dining, 3 table_dirty,
 """
 from __future__ import annotations
 
-from typing import Dict, List, Sequence
+from typing import Dict, List, Optional, Sequence
 
 TABLE_CLASSES = {0: "table_empty", 1: "table_waiting_order", 2: "table_dining", 3: "table_dirty"}
 CUSTOMER, STAFF = 4, 5
@@ -28,20 +28,16 @@ def _grown(box: Sequence[float]) -> tuple:
     return box[0] - GROW_X * w, box[1] - GROW_Y * h, box[2] + GROW_X * w, box[3] + GROW_Y * h
 
 
-def frame_from_boxes(
-    camera_id: str,
-    frame_id: int,
-    timestamp: str,
-    width: int,
-    height: int,
-    boxes: List[dict],
-) -> dict:
-    """boxes: [{"cls": int, "conf": float, "xyxy": [x1, y1, x2, y2]}, ...] in pixels."""
+def assign(boxes: List[dict]) -> dict:
+    """Which people stand or sit at which table.
+
+    Returns the table boxes, the people boxes, and for every person the index of the
+    table they belong to (or None). frame_from_boxes and the live viewer both use this,
+    so what the viewer draws is exactly what the tracker is told.
+    """
     tables = [b for b in boxes if b["cls"] in TABLE_CLASSES]
     people = [b for b in boxes if b["cls"] in (CUSTOMER, STAFF)]
-    customers: Dict[int, int] = {i: 0 for i in range(len(tables))}
-    staff: Dict[int, float] = {}
-
+    owner: List[Optional[int]] = []
     for person in people:
         px, py = _centre(person["xyxy"])
         # The nearest table whose grown box holds this person.
@@ -53,6 +49,25 @@ def frame_from_boxes(
                 distance = (px - tx) ** 2 + (py - ty) ** 2
                 if best_distance is None or distance < best_distance:
                     best, best_distance = i, distance
+        owner.append(best)
+    return {"tables": tables, "people": people, "owner": owner}
+
+
+def frame_from_boxes(
+    camera_id: str,
+    frame_id: int,
+    timestamp: str,
+    width: int,
+    height: int,
+    boxes: List[dict],
+) -> dict:
+    """boxes: [{"cls": int, "conf": float, "xyxy": [x1, y1, x2, y2]}, ...] in pixels."""
+    found = assign(boxes)
+    tables, people, owner = found["tables"], found["people"], found["owner"]
+    customers: Dict[int, int] = {i: 0 for i in range(len(tables))}
+    staff: Dict[int, float] = {}
+
+    for person, best in zip(people, owner):
         if best is None:
             continue
         if person["cls"] == CUSTOMER:

@@ -1,0 +1,25 @@
+{
+  "restaurant_name": "Demo Restaurant",
+  "language": "he",
+  "needs_waiter_seconds": 300,
+  "waiting_order_seconds": 180,
+  "state_confirm_seconds": 6,
+  "dirty_needs_waiter_seconds": 120,
+  "turnover_gap_seconds": 20,
+  "vacate_seconds": 60,
+  "min_confidence": 0.5,
+  "min_waiter_confidence": 0.6,
+  "stale_seconds": 30,
+  "camera_timeout_seconds": 20,
+  "visit_gap_seconds": 30,
+  "table_match_radius": 1.5,
+  "opening_time": "10:00",
+  "closing_time": "02:00",
+  "cameras": [
+    "cam1",
+    "cam2",
+    "cam3",
+    "cam4"
+  ],
+  "timezone": "Asia/Jerusalem"
+}

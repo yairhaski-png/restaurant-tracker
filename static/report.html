@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>סיכום יומי</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+ :root{--paper:#faf7f0;--ink:#111;--mute:#6a675f;--line:#dcd4c3;--card:#fff;--accent:#c3131a;--ok:#1f6b3e;--warn:#b84717}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Rubik",system-ui,sans-serif}
+ .wrap{max-width:820px;margin:0 auto;padding:22px 18px 70px}
+ header{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+ h1{font-size:30px;font-weight:900;letter-spacing:-.02em;margin:0;flex:1}
+ .date{color:var(--mute);font-weight:500;font-size:15px}
+ input[type=date]{background:transparent;border:1px solid var(--line);padding:6px 10px;font:inherit;font-size:14px;border-radius:4px;font-family:"Rubik"}
+ .sub{color:var(--mute);font-size:14px;margin-bottom:22px}
+
+ .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px}
+ .kpi{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:14px 16px}
+ .kpi .v{font-size:32px;font-weight:900;letter-spacing:-.02em;line-height:1}
+ .kpi .l{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-top:6px}
+ .kpi.alert .v{color:var(--accent)}
+
+ h2{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--warn);margin:24px 0 10px;border-bottom:1px solid var(--line);padding-bottom:4px}
+ table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);font-size:14px}
+ th,td{padding:10px 12px;text-align:start;border-bottom:1px solid var(--line)}
+ th{font-size:11px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:#f5efe0}
+ td.num{font-variant-numeric:tabular-nums;font-weight:500}
+ td.rank{font-weight:900;color:var(--ink);width:36px}
+ tr:last-child td{border-bottom:0}
+
+ .heat{display:grid;grid-template-columns:50px repeat(18,1fr);gap:2px;margin:4px 0;font-size:11px}
+ .heat .hlbl{color:var(--mute);text-align:center;padding:2px 0}
+ .heat .hcell{aspect-ratio:1;background:#ede6d1;border-radius:2px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#000;font-size:10px}
+ .heat .row-lbl{color:var(--mute);font-size:12px;text-align:end;padding-inline-end:6px;align-self:center}
+
+ .send{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:16px 18px;margin:20px 0}
+ .send h3{margin:0 0 8px;font-size:15px}
+ .send textarea{width:100%;min-height:180px;font:14px/1.6 "Rubik";border:1px solid var(--line);border-radius:3px;padding:12px;background:#fdfbf5;resize:vertical;direction:rtl}
+ .send button{appearance:none;background:var(--ink);color:#fff;border:0;border-radius:3px;padding:10px 18px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;margin-top:8px}
+ .send a{display:inline-block;background:#25d366;color:#fff;border-radius:3px;padding:10px 18px;font-weight:700;font-size:14px;text-decoration:none;margin-top:8px;margin-inline-start:6px}
+ .empty{color:var(--mute);padding:20px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:4px}
+ @media print{body{background:#fff}.send,input[type=date]{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <h1>סיכום יומי</h1>
+ <input type="date" id="dsel">
+</header>
+<div class="sub" id="meta">טוען…</div>
+
+<div class="kpis" id="kpis"></div>
+
+<h2>לפי מלצר</h2>
+<div id="waiters"></div>
+
+<h2>שעות עומס</h2>
+<div id="heat"></div>
+
+<h2>לפי שולחן</h2>
+<div id="tables"></div>
+
+<div class="send">
+ <h3>שלח למנהל</h3>
+ <textarea id="msg" readonly></textarea>
+ <button id="copy">העתק</button>
+ <a id="wa" target="_blank">שלח בוואטסאפ</a>
+</div>
+
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const fmtDur=s=>{if(!s)return '—';s=Math.round(s);const m=Math.floor(s/60),r=s%60;return m?`${m}:${String(r).padStart(2,'0')}`:`${r} שנ'`};
+const fmtDate=d=>{const dt=new Date(d);return dt.toLocaleDateString('he-IL',{weekday:'long',day:'2-digit',month:'long'})};
+
+async function load(dateStr){
+ const r=await fetch('/report/daily'+(dateStr?'?date='+dateStr:''));
+ const data=await r.json();
+ render(data);
+}
+
+function render(d){
+ $('#dsel').value=d.business_date;
+ $('#meta').textContent=fmtDate(d.business_date);
+ const t=d.totals||{};
+ const alertsPerSeating=t.seatings?(t.needs_waiter_alerts/t.seatings).toFixed(1):'0';
+ $('#kpis').innerHTML=[
+  ['v',t.seatings||0,'ישיבות'],
+  ['v',t.orders_taken||0,'הזמנות נלקחו'],
+  [(t.needs_waiter_alerts>0?'alert ':'')+'v',t.needs_waiter_alerts||0,'התראות מלצר'],
+  ['v',alertsPerSeating,'התראות לישיבה'],
+  ['v',t.camera_outages||0,'ניתוקי מצלמה'],
+ ].map(([c,v,l])=>`<div class="kpi ${c}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+
+ const w=(d.waiters||[]).filter(x=>x.waiter_id!=='staff').slice().sort((a,b)=>(b.tables_served||0)-(a.tables_served||0));
+ $('#waiters').innerHTML=w.length?`<table><tr><th class="rank">#</th><th>מלצר</th><th class="num">שולחנות</th><th class="num">ביקורים</th><th class="num">זמן תגובה ממוצע</th></tr>${w.map((x,i)=>`<tr><td class="rank">${i+1}</td><td>${x.waiter_id}</td><td class="num">${x.tables_served||0}</td><td class="num">${x.visits||0}</td><td class="num">${fmtDur(x.avg_response_seconds)}</td></tr>`).join('')}</table>`:'<div class="empty">אין נתוני מלצרים ליום הזה (או שהמערכת לא זיהתה מלצר אישית)</div>';
+
+ const hm=d.hourly_heatmap||{};
+ const byHour={};for(const k in hm){const h=+k.slice(11,13);const v=hm[k];byHour[h]=(byHour[h]||0)+(v&&v.seatings?v.seatings:(typeof v==='number'?v:0))}
+ const hours=[];for(let h=6;h<=23;h++)hours.push(h);
+ const vals=hours.map(h=>byHour[h]||0); const maxV=Math.max(...vals,1);
+ const peakH=hours[vals.indexOf(Math.max(...vals))]||0;
+ $('#heat').innerHTML=`<p class="sub">שעת העומס: <b style="color:var(--ink);font-weight:800">${peakH}:00–${peakH+1}:00</b> · ${Math.max(...vals)} ישיבות בשעה</p>
+  <div class="heat"><div></div>${hours.map(h=>`<div class="hlbl">${h}</div>`).join('')}
+   <div class="row-lbl">ישיבות</div>${hours.map((h,i)=>{const v=vals[i],op=0.1+0.9*v/maxV;return `<div class="hcell" style="background:rgba(195,19,26,${v?op:0.08})">${v||''}</div>`}).join('')}</div>`;
+
+ const tbs=(d.tables||[]).slice().sort((a,b)=>(b.turnover_count||0)-(a.turnover_count||0));
+ $('#tables').innerHTML=tbs.length?`<table><tr><th>שולחן</th><th class="num">ישיבות</th><th class="num">משך ממוצע</th><th class="num">סה״כ תפוס</th><th class="num">חיכו למלצר</th><th class="num">חיכו להזמנה</th></tr>${tbs.map(t=>`<tr><td>${t.table_id}</td><td class="num">${t.turnover_count||0}</td><td class="num">${fmtDur(t.avg_occupied_seconds)}</td><td class="num">${fmtDur(t.total_occupied_seconds)}</td><td class="num">${fmtDur(t.avg_wait_for_waiter_seconds)}</td><td class="num">${fmtDur(t.avg_order_wait_seconds)}</td></tr>`).join('')}</table>`:'<div class="empty">אין נתונים ליום הזה</div>';
+
+ const lines=[`📊 סיכום יום ${fmtDate(d.business_date)}`,'',`• ${t.seatings||0} ישיבות, ${t.orders_taken||0} הזמנות`,`• ${t.needs_waiter_alerts||0} התראות למלצר`,`• שעת עומס: ${peakH}:00`];
+ if(w.length){lines.push('','לפי מלצר:');w.slice(0,5).forEach((x,i)=>lines.push(`${i+1}. ${x.waiter_id} — ${x.tables_served||0} שולחנות, תגובה ${fmtDur(x.avg_response_seconds)}`))}
+ if(t.camera_outages)lines.push('',`⚠ ${t.camera_outages} ניתוקי מצלמה`);
+ const text=lines.join('\n');
+ $('#msg').value=text;
+ $('#wa').href='https://wa.me/?text='+encodeURIComponent(text);
+}
+
+$('#dsel').onchange=e=>load(e.target.value);
+$('#copy').onclick=async()=>{await navigator.clipboard.writeText($('#msg').value);$('#copy').textContent='הועתק ✓';setTimeout(()=>$('#copy').textContent='העתק',1500)};
+load();
+</script>
+</body>
+</html>

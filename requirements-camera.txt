@@ -1,0 +1,7 @@
+ultralytics
+opencv-python
+httpx
+fastapi
+uvicorn[standard]
+pydantic
+yt-dlp

@@ -20,6 +20,7 @@ import argparse
 import json
 import random
 import re
+from datetime import datetime, timedelta
 import sys
 import time
 import urllib.request
@@ -51,9 +52,33 @@ def table_positions(html_path, restaurant):
     return out
 
 
+class MonotonicStamps:
+    """Keeps the timeline moving forward when the simulator page is reloaded.
+
+    A reloaded simulator starts its clock again at opening time. The tracker (like any real
+    system) never sees time go backwards, so the adapter shifts the stamps to continue from where they were.
+    """
+
+    def __init__(self):
+        self.offset = timedelta(0)
+        self.last = None
+
+    def fix(self, stamp):
+        shifted = datetime.fromisoformat(stamp) + self.offset
+        if self.last is not None and shifted < self.last - timedelta(seconds=30):
+            self.offset += (self.last - shifted) + timedelta(seconds=1)
+            shifted = datetime.fromisoformat(stamp) + self.offset
+            print("the simulator clock went back (page reloaded?): continuing the timeline from where it was")
+        if self.last is None or shifted > self.last:
+            self.last = shifted
+        return shifted.isoformat()
+
+
 def frames_from_boxes_auto(truth, rng, noise, jitter, ghosts, dropout):
     """The detector's view: only boxes (tables, customers, staff). The bridge does the rest."""
     for cam in truth.get("cameras", []):
+        if cam.get("offline"):
+            continue                          # a cut camera sends nothing, the tracker must notice
         boxes = []
         for box in cam["boxes"]:
             cls = box["cls"]
@@ -85,6 +110,8 @@ def frames_from_truth(truth, rng, noise, auto=False, jitter=0.0, ghosts=0.0, dro
         return
     by_id = {t["table_id"]: t for t in truth["tables"]}
     for cam in truth.get("cameras", []):
+        if cam.get("offline"):
+            continue
         tables = []
         for box in cam["boxes"]:
             if box["cls"] > 3 or not box.get("table_id"):
@@ -179,6 +206,7 @@ def main():
         print("no positions available: the dashboard will use an automatic grid")
 
     last_frame, sent = -1, 0
+    stamps = MonotonicStamps()
     while True:
         try:
             truth = get_json(args.sim + "/api/truth")
@@ -190,6 +218,7 @@ def main():
             time.sleep(0.05)
             continue
         last_frame = truth["frame_id"]
+        truth["timestamp"] = stamps.fix(truth["timestamp"])
         try:
             for frame in frames_from_truth(truth, rng, args.noise, args.auto, args.jitter, args.ghosts, args.dropout):
                 tracker.post("/detection", json=frame).raise_for_status()

@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:#f3ede1; --card:#fff; --ink:#111; --muted:#6a675f; --line:#dcd4c3;
+    --free:#1f6b3e; --occupied:#1d4ed8; --dirty:#b84717; --alert:#c3131a;
+    --text:var(--ink); --bg:var(--paper); --panel:var(--card);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.5 "Rubik", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    display: grid; grid-template-rows: auto 1fr; height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 14px 22px;
+    border-bottom: 1px solid var(--line); background: var(--paper);
+  }
+  header h1 { margin: 0; font-size: 22px; font-weight: 900; letter-spacing:-.02em; flex: 1; }
+  header h1::before { content:""; display:inline-block; width:12px; height:12px; background:var(--alert); margin-inline-end:8px; transform:translateY(1px) }
+  .wait-chip { background: var(--ink); color:#fff; padding:6px 12px; border-radius:3px; font-size:13px; font-weight:700; display:flex; align-items:center; gap:6px }
+  .wait-chip b { font-size:16px; font-variant-numeric:tabular-nums }
+  .wait-chip small { color:#c9c3b2; font-weight:500 }
+  .conn { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; font-weight:500 }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--alert); }
+  .dot.on { background: var(--free); }
+  button {
+    background: transparent; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 3px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { border-color: var(--muted); }
+  button.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+  main { display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px; min-height: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 14px 16px; min-height: 0; }
+  .mapcard { display: flex; flex-direction: column; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 8px; font-weight:500 }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-inline-end: 6px; vertical-align: -1px; }
+  svg { width: 100%; flex: 1; min-height: 0; }
+  aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }
+  aside > .card { flex-shrink: 0; }
+  h2 { margin: 0 0 10px; font-size: 11px; color: var(--muted); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .cams { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .cam { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 3px; font-weight:500 }
+  .cam.off { border-color: var(--alert); background:#fbeaea; color: var(--alert); }
+  .alerts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; }
+  .alerts li { font-size: 13px; padding: 7px 10px; border-radius: 3px; background: #f8f3e3; border-inline-start: 3px solid var(--muted); font-weight:500 }
+  .alerts li.hot { border-color: var(--alert); background:#fbeaea; color:#5c0d10 }
+  .alerts li.warn { border-color: var(--dirty); background:#fcf1e5 }
+  .alerts li.ok { border-color: var(--free); background:#eaf5ec }
+  .alerts time { color: var(--muted); font-size: 11px; margin-inline-end: 8px; font-weight:400 }
+  .empty { color: var(--muted); font-size: 13px; font-weight:500 }
+  .diners { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:3px }
+  .diners li { display:flex; align-items:baseline; gap:10px; padding:7px 10px; border-bottom:1px solid var(--line); font-size:14px }
+  .diners li:last-child { border:0 }
+  .diners .t { font-weight:900; min-width:34px }
+  .diners .dur { font-weight:700; font-size:16px; font-variant-numeric:tabular-nums; letter-spacing:-.02em; margin-inline-start:auto }
+  .diners li.long .dur { color:var(--dirty) }
+  .diners li.very-long .dur { color:var(--alert) }
+  .diners small { color:var(--muted); font-weight:500; font-size:12px }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: start; color: var(--muted); font-weight: 700; font-size: 11px; padding: 6px 8px; text-transform:uppercase; letter-spacing:.04em }
+  td { padding: 7px 8px; border-top: 1px solid var(--line); font-weight:500 }
+  .num { font-variant-numeric: tabular-nums; }
+  button.on { background: var(--ink); border-color: var(--ink); color:#fff }
+  button.danger { border-color: var(--alert); color: var(--alert); }
+  button.danger.sure { background: var(--alert); color: #fff; }
+  button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  input, select { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 3px; padding: 7px 10px; font: inherit; font-size: 14px; min-width: 0; font-family:"Rubik" }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); margin-bottom: 10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em }
+  a { color:var(--ink); font-weight:600 }
+  .nav { display:flex; gap:10px; font-size:13px; align-items:center; color:var(--muted) }
+  .nav a { color:var(--muted); text-decoration:none; padding:4px 8px; border-radius:3px; font-weight:600 }
+  .nav a:hover { background:#e9e2cf; color:var(--ink) }
+  .qline { display:flex; align-items:baseline; gap:10px; margin-bottom:8px }
+  .qline b { font-size:42px; font-weight:900; letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums }
+  .qline span { font-size:14px; color:var(--muted); font-weight:500 }
+  .qline .qdur { margin-inline-start:auto; font-size:14px; font-weight:700; color:var(--ink) }
+  #queueCard.hot .qline b { color:var(--alert) }
+  #queueCard.warn .qline b { color:var(--dirty) }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  .msg { font-size: 13px; color: #8fd3a8; min-height: 18px; margin-top: 8px; }
+  .msg.err { color: #ffb4b4; }
+  .sug { padding: 8px 10px; border-radius: 8px; background: #1d2530; margin-bottom: 8px; font-size: 14px; }
+  .sug .row { margin-top: 6px; }
+  .editing .tbl .body { cursor: grab; }
+  .editing .tbl .body:active { cursor: grabbing; }
+  svg { touch-action: none; }
+
+  .tbl text { pointer-events: none; font-family: inherit; }
+  .tbl .pulse { animation: pulse 1.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes pulse { 0%,100% { opacity: .95; transform: scale(1); } 50% { opacity: .25; transform: scale(1.18); } }
+  @media (prefers-reduced-motion: reduce) { .tbl .pulse { animation: none; opacity: .7; } }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } body { height: auto; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span class="wait-chip" id="waitChip" hidden><small id="waitLbl">זמן המתנה משוער</small><b id="waitVal">—</b></span>
+  <span class="nav"><a href="/waiter">מלצר</a><a href="/report">דוחות</a></span>
+  <span class="conn"><span class="dot" id="connDot"></span><span id="connText"></span></span>
+  <button id="editBtn"></button>
+  <button id="soundBtn"></button>
+  <button id="langBtn"></button>
+</header>
+<main>
+  <section class="card mapcard">
+    <div class="legend" id="legend"></div>
+    <svg id="map" viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" role="img"></svg>
+  </section>
+  <aside>
+    <div class="card" id="editCard" hidden><h2 id="hEdit"></h2><div id="editBody"></div></div>
+    <div class="card" id="sugCard" hidden><h2 id="hSug"></h2><div id="sugBody"></div></div>
+    <div class="card" id="queueCard" hidden><h2>תור בכניסה</h2>
+      <div class="qline"><b id="qCount">0</b><span>אנשים ממתינים</span><span class="qdur" id="qDur"></span></div>
+      <div id="qRecent" class="empty"></div>
+    </div>
+    <div class="card"><h2 id="hDiners">זמן ישיבה</h2><ul class="diners" id="diners"><li class="empty">אין שולחנות אוכלים כרגע</li></ul></div>
+    <div class="card"><h2 id="hCams"></h2><div class="cams" id="cams"></div></div>
+    <div class="card"><h2 id="hAlerts"></h2><ul class="alerts" id="alerts"></ul></div>
+    <div class="card"><h2 id="hWaiters"></h2><div id="waiters"></div></div>
+  </aside>
+</main>
+
+<script>
+const I18N = {
+  he: {
+    title: "מצב שולחנות", connected: "מחובר", disconnected: "מתחבר מחדש…",
+    sound_on: "צליל פעיל", sound_off: "הפעל צליל", lang: "English",
+    FREE: "פנוי", OCCUPIED: "תפוס", WAITING_ORDER: "מחכים להזמנה", DINING: "אוכלים", DIRTY: "מלוכלך",
+    needs_waiter: "צריך מלצר", stale: "אין מידע עדכני", low_confidence: "זיהוי לא בטוח",
+    cams: "מצלמות", alerts: "התראות", waiters: "מלצרים",
+    no_alerts: "אין התראות", no_waiters: "עדיין אין ביקורי מלצרים",
+    waiter: "מלצר", visits: "ביקורים", avg: "תגובה ממוצעת", persons: "אנשים",
+    online: "פעילה", offline: "מנותקת", table: "שולחן", waiting: "ממתין",
+    e_needs: t => `שולחן ${t} צריך מלצר`, e_cleared: t => `שולחן ${t} קיבל מלצר`,
+    e_stale: t => `שולחן ${t}: אין מידע עדכני`, e_cam_off: c => `מצלמה ${c} התנתקה`,
+    e_cam_on: c => `מצלמה ${c} חזרה`, e_seated: t => `שולחן ${t} תפוס`,
+    e_cleaned: t => `שולחן ${t} נוקה`,
+    edit: "עריכה", done: "סיום עריכה", edit_hint: "לחץ על שולחן כדי לערוך אותו. גרור כדי להזיז.",
+    f_name: "שם", f_seats: "מקומות", save: "שמור", merge_into: "אותו שולחן כמו…", merge: "מזג",
+    del: "זה לא שולחן", sure: "בטוח? לחץ שוב", saved: "נשמר", error: "שגיאה", f_key: "מפתח API",
+    h_edit: "עריכת שולחנות", h_sug: "אותו שולחן?", dismiss: "לא", pick: "בחר שולחן",
+    same: (a, b, cs) => `${a} ו-${b} (${cs}) נראים כמו אותו שולחן`, merge_note: "מיזוג מוחק את ההיסטוריה של הכפיל.",
+    need_key: "צריך מפתח API כדי לערוך",
+  },
+  en: {
+    title: "Table Status", connected: "Connected", disconnected: "Reconnecting…",
+    sound_on: "Sound on", sound_off: "Enable sound", lang: "עברית",
+    FREE: "Free", OCCUPIED: "Occupied", WAITING_ORDER: "Waiting to order", DINING: "Dining", DIRTY: "Dirty",
+    needs_waiter: "Needs waiter", stale: "No fresh data", low_confidence: "Low confidence",
+    cams: "Cameras", alerts: "Alerts", waiters: "Waiters",
+    no_alerts: "No alerts", no_waiters: "No waiter visits yet",
+    waiter: "Waiter", visits: "Visits", avg: "Avg response", persons: "people",
+    online: "Online", offline: "Offline", table: "Table", waiting: "Waiting",
+    e_needs: t => `Table ${t} needs a waiter`, e_cleared: t => `Table ${t} attended`,
+    e_stale: t => `Table ${t}: no fresh data`, e_cam_off: c => `Camera ${c} went offline`,
+    e_cam_on: c => `Camera ${c} is back`, e_seated: t => `Table ${t} seated`,
+    e_cleaned: t => `Table ${t} cleaned`,
+    edit: "Edit", done: "Done editing", edit_hint: "Click a table to edit it. Drag to move.",
+    f_name: "Name", f_seats: "Seats", save: "Save", merge_into: "Same table as…", merge: "Merge",
+    del: "This is not a table", sure: "Sure? Click again", saved: "Saved", error: "Error", f_key: "API key",
+    h_edit: "Edit tables", h_sug: "Same table?", dismiss: "No", pick: "Pick a table",
+    same: (a, b, cs) => `${a} and ${b} (${cs}) look like the same table`, merge_note: "Merging drops the duplicate's history.",
+    need_key: "An API key is needed to edit",
+  },
+};
+const COLORS = { FREE: "#2fb67c", OCCUPIED: "#3b82f6", WAITING_ORDER: "#a78bfa", DINING: "#3b82f6", DIRTY: "#e0a21b" };
+
+let lang = "he", soundOn = false, audioCtx = null;
+let tables = [], cameras = [], layout = null, receivedAt = Date.now();
+const alerts = [];
+let editMode = false, selected = null, dragging = null, suggestions = [], dismissed = new Set(), needKey = false, apiKey = "", editMsg = null, armed = false;
+try { apiKey = localStorage.getItem("apikey") || ""; } catch (e) {}
+
+try { lang = localStorage.getItem("lang") || "he"; } catch (e) {}
+const t = k => I18N[lang][k];
+const $ = id => document.getElementById(id);
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "he" ? "rtl" : "ltr";
+  $("title").textContent = t("title");
+  $("langBtn").textContent = t("lang");
+  $("soundBtn").textContent = soundOn ? t("sound_on") : t("sound_off");
+  $("hCams").textContent = t("cams");
+  $("hAlerts").textContent = t("alerts");
+  $("hWaiters").textContent = t("waiters");
+  $("connText").textContent = connected ? t("connected") : t("disconnected");
+  $("hEdit").textContent = t("h_edit"); $("hSug").textContent = t("h_sug");
+  renderEdit();
+  $("legend").innerHTML = ["FREE", "WAITING_ORDER", "DINING", "DIRTY"]
+    .map(s => `<span><i style="background:${COLORS[s]}"></i>${t(s)}</span>`).join("")
+    + `<span><i style="background:#ef4444"></i>${t("needs_waiter")}</span>`
+    + `<span><i style="background:#555;outline:1px dashed #aaa"></i>${t("stale")}</span>`;
+  render(); renderAlerts(); renderCameras(); loadWaiters();
+}
+
+let connected = false;
+function setConn(on) { connected = on; $("connDot").className = "dot" + (on ? " on" : ""); $("connText").textContent = on ? t("connected") : t("disconnected"); }
+
+// ---------- map ----------
+function mmss(sec) { sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; }
+
+function render() {
+  const svg = $("map");
+  if (!layout || !layout.tables.length) { svg.innerHTML = ""; return; }
+  const b = layout.bounds;
+
+  // The CV's coordinate unit is unknown (metres, pixels, normalised), so every
+  // size is derived from the closest pair of tables instead of fixed numbers.
+  const pts = layout.tables;
+  // The typical gap to the nearest neighbour (not the smallest one: two tables that
+  // happen to sit close would shrink the whole map).
+  const nearest = pts.map((a, i) => Math.min(...pts.filter((_, j) => j !== i).map(c => Math.hypot(a.x - c.x, a.y - c.y))))
+    .filter(d => isFinite(d) && d > 1e-9).sort((x, y) => x - y);
+  let unit = nearest.length ? nearest[Math.floor(nearest.length / 2)] : NaN;
+  if (!isFinite(unit) || unit < 1e-9) unit = Math.max(b.max_x - b.min_x, b.max_y - b.min_y, 3);
+  const k = unit / 3;                       // 1 when neighbouring tables are 3 units apart
+
+  const padX = 2.4 * k, padTop = 1.8 * k, padBottom = 3.8 * k;
+  const w = (b.max_x - b.min_x) + padX * 2, h = (b.max_y - b.min_y) + padTop + padBottom;
+  svg.setAttribute("viewBox", `${b.min_x - padX} ${b.min_y - padTop} ${Math.max(w, 6 * k)} ${Math.max(h, 6 * k)}`);
+
+  const elapsed = (Date.now() - receivedAt) / 1000;
+  const byId = Object.fromEntries(tables.map(s => [s.table_id, s]));
+  const lineFont = k * 0.46, lineGap = k * 0.58;
+
+  svg.innerHTML = pts.map(L => {
+    const s = byId[L.table_id];
+    const occ = s ? s.occupancy : "FREE";
+    const flags = s ? s.flags : [];
+    const need = flags.includes("needs_waiter"), stale = flags.includes("stale");
+    const r = k * (0.5 + (L.seats || 4) * 0.075);          // seats unknown: size as a 4-top
+    const idFont = Math.min(k * 0.8, r * 0.85), countFont = Math.min(k * 0.5, r * 0.5);
+    const waiting = s && need ? s.waiting_seconds + elapsed : 0;
+
+    // Short stacked lines: a long combined string would collide with the neighbouring table.
+    const lines = [{ text: t(occ), fill: "#6a675f" }];
+    if (need) { lines.push({ text: t("needs_waiter"), fill: "#c3131a", bold: true }); lines.push({ text: mmss(waiting), fill: "#c3131a", bold: true }); }
+    if (stale) lines.push({ text: t("stale"), fill: "#8a8a8a" });
+    const y0 = L.y + r + k * 0.7;
+
+    return `<g class="tbl" opacity="${stale ? .6 : 1}">
+      ${need ? `<circle class="pulse" cx="${L.x}" cy="${L.y}" r="${r + k * 0.28}" fill="none" stroke="#ef4444" stroke-width="${k * 0.13}"/>` : ""}
+      <circle class="body" data-id="${L.table_id}" cx="${L.x}" cy="${L.y}" r="${r}" fill="${COLORS[occ]}" ${selected === L.table_id && editMode ? `stroke="#111"` : stale ? `stroke="#dcd4c3" stroke-dasharray="${k * 0.3} ${k * 0.2}"` : 'stroke="#fff"'} stroke-width="${selected === L.table_id && editMode ? k * 0.2 : k * 0.08}"/>
+      <text x="${L.x}" y="${L.y + idFont * 0.12}" text-anchor="middle" font-size="${idFont}" font-weight="900" fill="#fff">${L.table_id}</text>
+      <text x="${L.x}" y="${L.y + r * 0.62}" text-anchor="middle" font-size="${countFont}" fill="#fff" class="num">${[s && s.people_count ? s.people_count : "", L.seats ? L.seats : ""].filter(x => x !== "").join("/")}</text>
+      ${lines.map((ln, i) => `<text x="${L.x}" y="${y0 + i * lineGap}" text-anchor="middle" font-size="${lineFont}" ${ln.bold ? 'font-weight="700"' : ""} fill="${ln.fill}" class="num">${ln.text}</text>`).join("")}
+    </g>`;
+  }).join("");
+}
+
+// ---------- side panels ----------
+function renderCameras() {
+  $("cams").innerHTML = cameras.map(c =>
+    `<div class="cam ${c.online ? "" : "off"}"><span class="dot ${c.online ? "on" : ""}"></span>${c.camera_id} · ${c.online ? t("online") : t("offline")}</div>`).join("");
+}
+
+let learnedMedian = 2700, learnedP75 = 3300, learnedSamples = 0, learnedFallback = true;
+async function loadStats() {
+  try {
+    const r = await fetch("/stats/dining"); const j = await r.json();
+    learnedMedian = j.median_seconds; learnedP75 = j.p75_seconds; learnedSamples = j.samples; learnedFallback = j.fallback;
+  } catch (e) {}
+}
+loadStats();
+setInterval(loadStats, 60000);
+
+async function loadQueue() {
+  try {
+    const r = await fetch("/queue"); const j = await r.json();
+    const card = $("queueCard");
+    if (!j.configured) { card.hidden = true; return; }
+    card.hidden = false;
+    $("qCount").textContent = j.total_now;
+    const secs = j.longest_waiting_seconds || 0;
+    const urg = secs > 7 * 60;
+    card.className = "card " + (urg ? "hot" : secs > 3 * 60 ? "warn" : "");
+    $("qDur").textContent = secs ? `הכי ארוך: ${mmss(secs)}` : "";
+    const recent = j.zones.flatMap(z => z.recent_completed_waits || []);
+    if (recent.length) {
+      const avg = Math.round(recent.reduce((a, b) => a + b, 0) / recent.length);
+      $("qRecent").textContent = `${recent.length} לקוחות חיכו היום בממוצע ${mmss(avg)}`;
+    } else {
+      $("qRecent").textContent = "";
+    }
+  } catch (e) { $("queueCard").hidden = true; }
+}
+loadQueue();
+setInterval(loadQueue, 3000);
+
+function renderDiners() {
+  const el = $("diners"); if (!el) return;
+  const since = s => (Date.now() - new Date(s.since).getTime()) / 1000;
+  const diners = tables.filter(s => s.occupancy === "DINING" || s.occupancy === "WAITING_ORDER" || s.occupancy === "OCCUPIED")
+                       .map(s => ({ s, dur: since(s) }))
+                       .sort((a, b) => b.dur - a.dur);
+  const free = tables.filter(s => s.occupancy === "FREE").length;
+  // Expected wait = p75 of the restaurant's own dining history, minus the median of tables already dining.
+  // p75 (not median) because a new party gets the table that WILL free up next, not the average table.
+  const chip = $("waitChip"), chipV = $("waitVal"), chipL = $("waitLbl");
+  if (chip) {
+    if (!tables.length) { chip.hidden = true; }
+    else if (free > 0) { chip.className = "wait-chip"; chip.hidden = false; chipV.textContent = "מיידי"; chipL.textContent = `${free} שולחנות פנויים`; }
+    else {
+      const sorted = diners.filter(d => d.s.occupancy === "DINING").map(d => d.dur).sort((a, b) => a - b);
+      const nextFreeIn = sorted.length ? Math.max(0, learnedMedian - sorted[0]) : 0;  // the oldest DINING table is the one about to free up
+      chip.hidden = false;
+      chip.style.background = nextFreeIn > 900 ? "var(--alert)" : "var(--ink)";
+      chipV.textContent = nextFreeIn < 60 ? "פחות מדקה" : `${Math.round(nextFreeIn / 60)} דק׳`;
+      chipL.textContent = learnedFallback ? "זמן המתנה משוער (ברירת מחדל)" : `זמן המתנה משוער · נלמד מ-${learnedSamples} ישיבות`;
+    }
+  }
+  if (!diners.length) { el.innerHTML = `<li class="empty">אין שולחנות אוכלים כרגע</li>`; return; }
+  el.innerHTML = diners.map(({ s, dur }) => {
+    const cls = dur > learnedP75 ? "very-long" : dur > learnedMedian ? "long" : "";
+    const note = cls === "very-long" ? " · מעל ה-75%" : cls === "long" ? " · מעל הממוצע" : "";
+    return `<li class="${cls}"><span class="t">${s.table_id}</span><small>${t(s.occupancy)} · ${s.people_count} ${t("persons")}${note}</small><span class="dur">${mmss(dur)}</span></li>`;
+  }).join("");
+}
+
+function pushAlert(e) {
+  const T = I18N[lang];
+  const map = {
+    needs_waiter_raised: [T.e_needs(e.table_id), "hot"],
+    needs_waiter_cleared: e.waiter_id ? [`${T.e_cleared(e.table_id)} (${e.waiter_id})`, "ok"] : null,
+    stale_raised: [T.e_stale(e.table_id), "warn"],
+    camera_offline: [T.e_cam_off(e.camera_id), "hot"],
+    camera_online: [T.e_cam_on(e.camera_id), "ok"],
+  };
+  const m = map[e.type]; if (!m) return;
+  alerts.unshift({ type: e.type, table: e.table_id, camera: e.camera_id, waiter: e.waiter_id, cls: m[1], time: e.timestamp.slice(11, 16) });
+  alerts.length = Math.min(alerts.length, 30);
+  if (e.type === "needs_waiter_raised" || e.type === "camera_offline") beep(e.type === "camera_offline" ? 330 : 880);
+}
+
+function renderAlerts() {
+  const T = I18N[lang];
+  const text = a => ({
+    needs_waiter_raised: T.e_needs(a.table), needs_waiter_cleared: `${T.e_cleared(a.table)} (${a.waiter})`,
+    stale_raised: T.e_stale(a.table), camera_offline: T.e_cam_off(a.camera), camera_online: T.e_cam_on(a.camera),
+  })[a.type];
+  $("alerts").innerHTML = alerts.length
+    ? alerts.map(a => `<li class="${a.cls}"><time class="num">${a.time}</time>${text(a)}</li>`).join("")
+    : `<li class="empty">${t("no_alerts")}</li>`;
+}
+
+async function loadWaiters() {
+  try {
+    const list = await (await fetch("/waiters")).json();
+    $("waiters").innerHTML = list.length
+      ? `<table><tr><th>${t("waiter")}</th><th>${t("visits")}</th><th>${t("avg")}</th></tr>` +
+        list.map(w => `<tr><td>${w.waiter_id}</td><td class="num">${w.visits}</td><td class="num">${w.avg_response_seconds == null ? "–" : mmss(w.avg_response_seconds)}</td></tr>`).join("") + "</table>"
+      : `<div class="empty">${t("no_waiters")}</div>`;
+  } catch (e) {}
+}
+
+// ---------- sound ----------
+function beep(freq) {
+  if (!soundOn || !audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.frequency.value = freq; o.type = "sine"; o.connect(g); g.connect(audioCtx.destination);
+  g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.35, audioCtx.currentTime + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
+  o.start(); o.stop(audioCtx.currentTime + 0.55);
+}
+
+$("soundBtn").onclick = () => {
+  soundOn = !soundOn;
+  if (soundOn) { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); beep(660); }
+  $("soundBtn").className = soundOn ? "active" : "";
+  $("soundBtn").textContent = soundOn ? t("sound_on") : t("sound_off");
+};
+$("langBtn").onclick = () => {
+  lang = lang === "he" ? "en" : "he";
+  try { localStorage.setItem("lang", lang); } catch (e) {}
+  applyLang();
+};
+
+// ---------- data ----------
+function setTables(list, cams) { tables = list; if (cams) cameras = cams; receivedAt = Date.now(); render(); renderCameras(); renderDiners(); }
+
+async function refresh() {
+  if (dragging) return;
+  try {
+    layout = await (await fetch("/layout")).json();
+    setTables(await (await fetch("/tables")).json(), (await (await fetch("/health")).json()).cameras);
+  } catch (e) {}
+}
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => setConn(true);
+  ws.onclose = () => { setConn(false); setTimeout(connect, 2000); };
+  ws.onmessage = async ev => {
+    const m = JSON.parse(ev.data);
+    if (m.kind === "update") {
+      m.events.forEach(pushAlert); renderAlerts();
+      if (!layout || m.events.some(e => e.type === "table_seated") ) layout = await (await fetch("/layout")).json();
+      setTables(m.tables, m.cameras);
+      if (m.events.some(e => e.type === "waiter_visit")) loadWaiters();
+    } else if (m.kind === "snapshot") {
+      layout = await (await fetch("/layout")).json();
+      setTables(m.tables, m.cameras);
+    }
+  };
+}
+
+
+// ---------- manager editing ----------
+function authHeaders() { return apiKey ? { "X-API-Key": apiKey } : {}; }
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: { "Content-Type": "application/json", ...authHeaders() }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { needKey = true; renderEdit(); throw new Error("401"); }
+  if (!r.ok) {
+    let detail = ""; try { detail = (await r.json()).detail; } catch (e) {}
+    throw new Error(typeof detail === "string" && detail ? detail : t("error"));
+  }
+  needKey = false;
+  return r.json();
+}
+
+function say(text, bad) { editMsg = text ? { text, bad: !!bad } : null; renderEdit(); }
+
+function renderEdit() {
+  document.body.classList.toggle("editing", editMode);
+  $("editBtn").classList.toggle("on", editMode);
+  $("editCard").hidden = !editMode;
+  renderSug();
+  if (!editMode) return;
+
+  const msg = editMsg ? `<div class="msg ${editMsg.bad ? "err" : ""}">${editMsg.text}</div>` : `<div class="msg"></div>`;
+  const keyField = needKey ? `<label class="field">${t("need_key")}<input id="fKey" type="password" value="${apiKey}" placeholder="${t("f_key")}"></label>` : "";
+  const cur = layout && layout.tables.find(x => x.table_id === selected);
+  if (!cur) { $("editBody").innerHTML = `<p class="hint">${t("edit_hint")}</p>${keyField}${msg}`; bindKey(); }
+  else {
+    const others = layout.tables.filter(x => x.table_id !== selected);
+    $("editBody").innerHTML = `
+      <label class="field">${t("f_name")}<input id="fName" value="${cur.table_id}" maxlength="30"></label>
+      <label class="field">${t("f_seats")}<input id="fSeats" type="number" min="0" max="99" value="${cur.seats || ""}"></label>
+      <div class="row"><button class="primary" id="bSave">${t("save")}</button></div>
+      <label class="field" style="margin-top:14px">${t("merge_into")}
+        <span class="row"><select id="fMerge"><option value="">${t("pick")}</option>${others.map(o => `<option>${o.table_id}</option>`).join("")}</select>
+        <button id="bMerge">${t("merge")}</button></span></label>
+      <p class="hint">${t("merge_note")}</p>
+      <div class="row"><button class="danger ${armed ? "sure" : ""}" id="bDel">${armed ? t("sure") : t("del")}</button></div>
+      ${keyField}${msg}`;
+    $("bSave").onclick = saveTable; $("bMerge").onclick = mergeSelected; $("bDel").onclick = deleteSelected;
+    bindKey();
+  }
+}
+
+function renderSug() {
+  $("editBtn").textContent = editMode ? t("done") : t("edit") + (visibleSuggestions().length ? ` (${visibleSuggestions().length})` : "");
+  $("sugCard").hidden = !editMode || !visibleSuggestions().length;
+  $("sugBody").innerHTML = visibleSuggestions().map((sg, i) => `<div class="sug">${t("same")(sg.tables[0], sg.tables[1], sg.cameras.join(" + "))}
+    <div class="row"><button class="primary" data-sg="${i}" data-act="merge">${t("merge")}</button><button data-sg="${i}" data-act="no">${t("dismiss")}</button></div></div>`).join("");
+}
+function bindKey() { const k = $("fKey"); if (k) k.oninput = e => { apiKey = e.target.value; try { localStorage.setItem("apikey", apiKey); } catch (x) {} }; }
+function visibleSuggestions() { return suggestions.filter(sg => !dismissed.has(sg.tables.join("|"))); }
+
+async function afterEdit(text) { armed = false; await refresh(); say(text); }
+
+async function saveTable() {
+  const body = {}; const name = $("fName").value.trim(); const seats = $("fSeats").value;
+  if (name && name !== selected) body.name = name;
+  if (seats !== "") body.seats = +seats;
+  if (!Object.keys(body).length) return;
+  try { await api("PATCH", `/tables/${encodeURIComponent(selected)}`, body); if (body.name) selected = body.name; await afterEdit(t("saved")); }
+  catch (e) { if (e.message !== "401") say(e.message, true); }
+}
+async function mergeInto(from, into) {
+  try { await api("POST", `/tables/${encodeURIComponent(from)}/merge`, { into }); if (selected === from) selected = into; await afterEdit(t("saved")); await loadSuggestions(); }
+  catch (e) { if (e.message !== "401") say(e.message, true); }
+}
+function mergeSelected() { const into = $("fMerge").value; if (into) mergeInto(selected, into); }
+async function deleteSelected() {
+  if (!armed) { armed = true; renderEdit(); setTimeout(() => { if (armed) { armed = false; renderEdit(); } }, 4000); return; }
+  try { await api("DELETE", `/tables/${encodeURIComponent(selected)}`); selected = null; await afterEdit(t("saved")); }
+  catch (e) { if (e.message !== "401") say(e.message, true); }
+}
+async function loadSuggestions() {
+  try { suggestions = (await (await fetch("/discovery")).json()).suggestions; renderSug(); } catch (e) {}
+}
+
+$("editBtn").onclick = () => { editMode = !editMode; selected = null; armed = false; editMsg = null; renderEdit(); render(); if (editMode) loadSuggestions(); };
+$("sugBody").onclick = e => {
+  const b = e.target.closest("button[data-sg]"); if (!b) return;
+  const sg = visibleSuggestions()[+b.dataset.sg]; if (!sg) return;
+  if (b.dataset.act === "no") { dismissed.add(sg.tables.join("|")); renderEdit(); }
+  else mergeInto(sg.tables[1], sg.tables[0]);
+};
+
+// Pick a table by clicking it, move it by dragging it.
+function svgPoint(e) {
+  const svg = $("map"), pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+$("map").addEventListener("pointerdown", e => {
+  if (!editMode) return;
+  const c = e.target.closest("circle.body"); if (!c) return;
+  const id = c.dataset.id, entry = layout.tables.find(x => x.table_id === id);
+  if (selected !== id) { selected = id; armed = false; editMsg = null; renderEdit(); }
+  const start = svgPoint(e);
+  dragging = { id, entry, dx: entry.x - start.x, dy: entry.y - start.y, startX: entry.x, startY: entry.y, moved: false };
+  e.preventDefault();
+});
+window.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const p = svgPoint(e), d = dragging;
+  const nx = p.x + d.dx, ny = p.y + d.dy;
+  if (Math.hypot(nx - d.startX, ny - d.startY) > 0.2) d.moved = true;
+  if (d.moved) { d.entry.x = nx; d.entry.y = ny; render(); }
+});
+window.addEventListener("pointerup", async () => {
+  const d = dragging; if (!d) return;
+  if (!d.moved) { dragging = null; render(); return; }
+  try { await api("PATCH", `/tables/${encodeURIComponent(d.id)}`, { x: d.entry.x, y: d.entry.y }); dragging = null; await afterEdit(t("saved")); }
+  catch (e) { dragging = null; d.entry.x = d.startX; d.entry.y = d.startY; if (e.message !== "401") say(e.message, true); render(); }
+});
+setInterval(loadSuggestions, 15000);
+
+setInterval(() => { render(); renderDiners(); }, 1000);        // tick the waiting timers
+setInterval(refresh, 4000);       // people counts change without events
+setInterval(loadWaiters, 20000);
+applyLang(); refresh(); connect(); loadSuggestions();
+</script>
+</body>
+</html>

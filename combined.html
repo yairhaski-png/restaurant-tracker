@@ -1,56 +1,317 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>Restaurant simulator + table tracker</title>
+<title>סימולטור + מערכת מעקב שולחנות</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #0e1218; color: #e8edf4; font: 14px system-ui, sans-serif; }
-  body { display: grid; grid-template-rows: auto 1fr; }
-  header { padding: 8px 14px; border-bottom: 1px solid #263040; background: #161c25; display: flex; gap: 14px; align-items: center; }
+  :root { --bg:#0e1218; --panel:#161c25; --line:#263040; --ink:#e8edf4; --mute:#8e9bb0;
+          --ok:#3fb27f; --wait:#e0a82e; --bad:#e5484d; --sim:#4a8fe0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px system-ui, "Segoe UI", Heebo, sans-serif; }
+  body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  header { padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
   header b { font-size: 15px; }
-  #state { color: #8e9bb0; flex: 1; }
-  main { display: grid; grid-template-columns: 1.15fr 1fr; min-height: 0; }
-  iframe { width: 100%; height: 100%; border: 0; border-inline-end: 1px solid #263040; background: #0e1218; }
-  label { color: #8e9bb0; }
+  #verdict { padding: 5px 14px; border-radius: 99px; font-weight: 700; font-size: 15px; background: #2a3342; }
+  #verdict.ok { background: var(--ok); color: #04150d; }
+  #verdict.wait { background: var(--wait); color: #1b1303; }
+  #verdict.bad { background: var(--bad); color: #fff; }
+  #acc { color: var(--mute); }
+  .sp { flex: 1; }
+  label { color: var(--mute); }
+  input { background: #1d2530; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+  button { background: #1d2530; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  main { display: grid; grid-template-columns: minmax(900px, 1.5fr) minmax(420px, 1fr); min-height: 0; direction: ltr; overflow-x: auto; }
+  iframe { width: 100%; height: 100%; border: 0; border-inline-end: 1px solid var(--line); background: var(--bg); }
+  #verify { border-top: 2px solid var(--line); background: var(--panel); height: 290px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
+  #verify.collapsed { height: 0; border: 0; overflow: hidden; }
+  #left { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; border-inline-end: 1px solid var(--line); }
+  #steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px 10px; }
+  .step { border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; background: #121821; min-width: 0; }
+  .step .h { font-size: 12px; color: var(--mute); }
+  .step .v { font-weight: 700; margin-top: 2px; }
+  .step .d { font-size: 12px; color: var(--mute); margin-top: 2px; }
+  .step.ok { border-color: var(--ok); } .step.ok .v { color: var(--ok); }
+  .step.wait { border-color: var(--wait); } .step.wait .v { color: var(--wait); }
+  .step.bad { border-color: var(--bad); } .step.bad .v { color: var(--bad); }
+  #tbl { overflow: auto; padding: 0 10px 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: start; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--mute); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+  td.res { font-weight: 700; }
+  tr.ok td.res { color: var(--ok); } tr.wait td.res { color: var(--wait); } tr.bad td.res { color: var(--bad); } tr.na td.res { color: var(--mute); }
+  tr.bad { background: rgba(229,72,77,.10); }
+  .note { color: var(--mute); font-size: 12px; white-space: normal; }
+  #feedwrap { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+  #feedwrap h4 { margin: 0; padding: 8px 10px 4px; font-size: 13px; color: var(--mute); font-weight: 600; }
+  #feed { overflow: auto; padding: 0 10px 8px; font-size: 13px; }
+  #feed div { padding: 3px 0; border-bottom: 1px solid #1d2530; }
+  .tag { display: inline-block; border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; margin-inline-end: 5px; }
+  .tag.sim { background: var(--sim); color: #fff; } .tag.sys { background: var(--ok); color: #04150d; } .tag.alert { background: #f0802a; color: #1b1006; }
+  .tm { color: var(--mute); direction: ltr; unicode-bidi: embed; margin-inline-end: 5px; }
+.tmp{color:#ffb870!important}.tmpb{display:inline-block;background:#ffcf99;color:#4d2a00;border-radius:4px;padding:0 6px;font-size:11px;font-weight:700;margin-inline:4px;vertical-align:middle}
 </style>
 </head>
 <body>
 <header>
-  <b>Simulator (left) &rarr; table tracker (right)</b>
-  <span id="state">starting the simulator stream…</span>
-  <label>Tracker address <input id="tracker" value="http://localhost:8000" size="22"></label>
+  <b>סימולטור (משמאל) ← מערכת מעקב שולחנות (מימין)</b>
+  <span id="verdict">בודק…</span>
+  <span id="acc"></span>
+  <span class="sp"></span>
+  <label>כתובת המערכת <input id="tracker" value="http://localhost:8000" size="22" dir="ltr"></label>
+  <button id="toggle">הסתר אימות</button>
 </header>
 <main>
   <iframe id="sim" src="/"></iframe>
   <iframe id="trk"></iframe>
 </main>
+<section id="verify">
+  <div id="left">
+    <div id="steps"></div>
+    <div id="tbl"></div>
+  </div>
+  <div id="feedwrap"><h4><span class="tmpb">זמני</span> <span class="tmp">מה קורה עכשיו (אמת מהסימולטור מול תגובת המערכת)</span></h4><div id="feed"></div></div>
+</section>
 <script>
-  const sim = document.getElementById("sim"), trk = document.getElementById("trk"), state = document.getElementById("state");
-  const input = document.getElementById("tracker");
-  const loadTracker = () => { trk.src = input.value; };
-  input.onchange = loadTracker; loadTracker();
+const $ = (s) => document.querySelector(s);
+const sim = $("#sim"), trk = $("#trk"), input = $("#tracker");
+const base = () => input.value.replace(/\/+$/, "");
+input.onchange = () => { trk.src = base(); };
+trk.src = base();
+$("#toggle").onclick = () => { const c = $("#verify").classList.toggle("collapsed"); $("#toggle").textContent = c ? "הצג אימות" : "הסתר אימות"; };
 
-  // The simulator only sends video and truth once "start streaming" is pressed in its
-  // stream tab. Press it for the user, as soon as the page is ready.
-  let tries = 0;
-  const timer = setInterval(() => {
-    tries++;
-    try {
-      const doc = sim.contentDocument;
-      const tab = doc.querySelector('#tabs button[data-t="stream"]');
-      if (!tab) return;
-      tab.click();
-      const go = doc.querySelector("#stGo");
-      if (!go) return;
-      if (!go.classList.contains("on")) go.click();
-      state.textContent = "streaming: the tracker is receiving the cameras. Keep this tab visible.";
-      clearInterval(timer);
-    } catch (e) {
-      state.textContent = "could not start the stream by itself: open the stream tab in the simulator and press start";
-      clearInterval(timer);
+// The simulator only sends video and truth once "start streaming" is pressed in its stream tab.
+// Press it for the user, then show the scenarios tab so the controls are in front of them.
+let tries = 0;
+const starter = setInterval(() => {
+  tries++;
+  try {
+    const doc = sim.contentDocument;
+    const tab = doc.querySelector('#tabs button[data-t="stream"]');
+    if (!tab) return;
+    tab.click();
+    const go = doc.querySelector("#stGo");
+    if (!go) return;
+    if (!go.classList.contains("on")) go.click();
+    const scn = doc.querySelector('#tabs button[data-t="scn"]');
+    if (scn) scn.click();
+    clearInterval(starter);
+  } catch (e) { clearInterval(starter); }
+  if (tries > 60) clearInterval(starter);
+}, 500);
+
+const LAB = { EMPTY: "פנוי", SEATING: "מתיישבים", WAITING_ORDER: "מחכים להזמנה", TAKING_ORDER: "מזמינים", WAITING_FOOD: "מחכים לאוכל",
+  EATING: "אוכלים", WANT_BILL: "מבקשים חשבון", PAYING: "משלמים", LEAVING: "עוזבים", DIRTY: "מלוכלך", CLEANING: "בניקוי" };
+const TLAB = { FREE: "פנוי", WAITING_ORDER: "מחכים להזמנה", DINING: "אוכלים", DIRTY: "מלוכלך", OCCUPIED: "תפוס" };
+const EXP = { EMPTY: "FREE", SEATING: "FREE", WAITING_ORDER: "WAITING_ORDER", TAKING_ORDER: "WAITING_ORDER", WAITING_FOOD: "DINING",
+  EATING: "DINING", WANT_BILL: "DINING", PAYING: "DINING", LEAVING: "DINING", DIRTY: "DIRTY", CLEANING: "DIRTY" };
+const SETTLE = 30;            // simulated seconds a state must last before the tracker is expected to show it
+const FLAG_SLACK = 20;        // simulated seconds of slack around the alert thresholds
+
+const iou = (a, b) => {
+  const ix = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), iy = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  const i = ix * iy, u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i;
+  return u > 0 ? i / u : 0;
+};
+const get = async (u) => { const r = await fetch(u, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); };
+const clock = () => new Date().toLocaleTimeString("he-IL", { hour12: false });
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const st = { frame: -1, frameAt: 0, prevTruth: {}, prevTrk: {}, pending: {}, offSince: {}, camChange: 0, offSet: "", hist: [], feed: [] };
+
+function log(tag, text) {
+  st.feed.unshift({ tag, text, at: clock() });
+  if (st.feed.length > 60) st.feed.pop();
+}
+
+function mapTables(truth, slots, trackerTables) {
+  // sim table id -> tracker table ids, matched by where each table is in each camera image
+  const boxes = [];
+  const cover = {}, live = {};
+  for (const c of truth.cameras || []) {
+    for (const b of c.boxes) {
+      if (b.cls > 3 || !b.table_id) continue;
+      boxes.push({ cam: c.camera_id, id: b.table_id, box: [b.xyxy[0] / 640, b.xyxy[1] / 480, b.xyxy[2] / 640, b.xyxy[3] / 480] });
+      (cover[b.table_id] = cover[b.table_id] || new Set()).add(c.camera_id);
+      if (!c.offline) (live[b.table_id] = live[b.table_id] || new Set()).add(c.camera_id);
     }
-    if (tries > 60) { clearInterval(timer); state.textContent = "press start in the simulator's stream tab"; }
-  }, 500);
+  }
+  const map = {};
+  const active = slots.filter((s) => !s.ignored && s.table_id);
+  if (active.length) {
+    for (const s of active) {
+      let best = null, bi = 0;
+      for (const b of boxes) { if (b.cam !== s.camera_id) continue; const v = iou(b.box, s.box); if (v > bi) { bi = v; best = b; } }
+      if (best && bi > 0.5) { const a = (map[best.id] = map[best.id] || []); if (!a.includes(s.table_id)) a.push(s.table_id); }
+    }
+  } else {
+    for (const t of truth.tables) if (trackerTables.some((x) => x.table_id === t.table_id)) map[t.table_id] = [t.table_id];
+  }
+  return { map, cover, live };
+}
+
+function judge(t, trkRows, info, cfg, now) {
+  // returns [status, text]; status: ok | wait | bad | na
+  if (!trkRows.length) return ["wait", "המערכת עוד לא זיהתה את השולחן"];
+  const exp = EXP[t.detail_state];
+  const problems = [], waits = [];
+  let allCut = true;
+  for (const r of trkRows) {
+    const flags = r.flags || [];
+    const cams = r.source_cameras && r.source_cameras.length ? r.source_cameras : [];
+    const cut = cams.length > 0 && cams.every((c) => c in st.offSince);
+    if (!cut) allCut = false;
+    if (cut) {
+      if (!flags.includes("stale")) {
+        const since = Math.min(...cams.map((c) => st.offSince[c]));
+        (now - since < 45000 ? waits : problems).push("מצלמה כבויה, המערכת אמורה לסמן 'ישן'");
+      }
+      continue;
+    }
+    if (flags.includes("stale") && now - st.camChange > 25000) problems.push("המערכת מסמנת 'ישן' למרות שיש מצלמה פעילה");
+    if (r.occupancy !== exp) {
+      (t.state_seconds < SETTLE ? waits : problems).push(`אמת: ${LAB[t.detail_state]} · המערכת: ${TLAB[r.occupancy] || r.occupancy}`);
+      continue;
+    }
+    // alert flags
+    const s = t.state_seconds;
+    let want = null, thr = 0;
+    if (t.detail_state === "WAITING_ORDER") { thr = cfg.waiting_order_seconds; want = s >= thr + FLAG_SLACK ? true : s < thr - FLAG_SLACK ? false : null; }
+    else if (t.detail_state === "DIRTY") { thr = cfg.dirty_needs_waiter_seconds; want = s >= thr + FLAG_SLACK ? true : s < thr - FLAG_SLACK ? false : null; }
+    else if (t.detail_state === "TAKING_ORDER") want = null;
+    else want = false;
+    const has = flags.includes("needs_waiter");
+    // A waiter who stops by clears the alert (the camera cannot tell a visit from taking the order), so after a visit it is not a fault.
+    const visit = r.last_waiter && r.last_update && (new Date(r.last_update) - new Date(r.last_waiter.at)) / 1000 < 150;
+    if (want === true && !has && (t.has_waiter || visit)) { /* a visit just cleared it */ }
+    else if (want === true && !has) problems.push("חייבת להיות התראת 'צריך מלצר'");
+    else if (want === false && has && s > SETTLE) problems.push("יש התראת 'צריך מלצר' שאין לה סיבה");
+  }
+  if (problems.length) return ["bad", problems[0]];
+  if (waits.length) return ["wait", waits[0]];
+  if (allCut) return ["ok", "מצלמה כבויה: המערכת סימנה 'ישן'"];
+  const note = t.detail_state === "WANT_BILL" || t.detail_state === "PAYING" ? " (חשבון לא נראה במצלמה)" : "";
+  return ["ok", "תואם" + note];
+}
+
+function step(h, v, d, cls) { return `<div class="step ${cls}"><div class="h">${h}</div><div class="v">${v}</div><div class="d">${d}</div></div>`; }
+
+async function poll() {
+  const now = performance.now();
+  let truth = null, tables = null, health = null, disc = null, cfg = null, trkErr = "", simErr = "";
+  try { truth = await get("/api/truth"); } catch (e) { simErr = "אין חיבור לשרת הסימולטור"; }
+  try { [tables, health, disc, cfg] = await Promise.all([get(base() + "/tables"), get(base() + "/health"), get(base() + "/discovery"), get(base() + "/config")]); }
+  catch (e) { trkErr = "אין חיבור למערכת (" + base() + ")"; }
+
+  // 1: is the simulator streaming
+  let s1;
+  if (truth) {
+    if (truth.frame_id !== st.frame) { st.frame = truth.frame_id; st.frameAt = now; }
+    const age = (now - st.frameAt) / 1000;
+    s1 = age < 4 ? step("1 · סימולטור", "משדר ✓", `פריים ${truth.frame_id} · שעה ${truth.sim_time.slice(0, 5)}`, "ok")
+      : step("1 · סימולטור", "לא משדר", "בלשונית 'שידור' בסימולטור לחצו 'התחל שידור' (והשאירו את הלשונית גלויה)", "bad");
+  } else s1 = step("1 · סימולטור", "לא זמין", simErr, "bad");
+
+  // camera on/off changes
+  const off = truth && truth.scenario ? truth.scenario.off || [] : [];
+  const offKey = off.join(",");
+  if (truth && offKey !== st.offSet) {
+    for (const c of off) if (!(c in st.offSince)) { st.offSince[c] = now; log("sim", `${c} נותקה (תרחיש)`); }
+    for (const c of Object.keys(st.offSince)) if (!off.includes(c)) { delete st.offSince[c]; log("sim", `${c} חזרה לפעול`); }
+    st.offSet = offKey; st.camChange = now;
+  }
+
+  // 2: does the tracker receive the cameras
+  let s2;
+  if (!tables) s2 = step("2 · מערכת", "לא זמינה", trkErr, "bad");
+  else {
+    const cams = health.cameras || [];
+    const bad = [], cut = [];
+    for (const c of truth ? truth.cameras || [] : []) {
+      const h = cams.find((x) => x.camera_id === c.camera_id);
+      if (c.offline) { if (h && h.online && now - st.offSince[c.camera_id] > 30000) bad.push(c.camera_id + " (מנותקת אבל המערכת חושבת שמחוברת)"); else cut.push(c.camera_id); continue; }
+      if (!h || !h.last_seen) bad.push(c.camera_id + " (לא הגיע מידע)");
+      else if (!h.online || h.seconds_since_last_seen > 10) bad.push(c.camera_id + " (שקט כבר " + h.seconds_since_last_seen + " שנ׳)");
+    }
+    if (s1.includes("class=\"step bad\"")) s2 = step("2 · מערכת", "מחכה לסימולטור", "", "wait");
+    else if (bad.length) s2 = step("2 · מערכת", "המידע לא מגיע", esc(bad.join(", ")) + " · האדפטר רץ?", "bad");
+    else s2 = step("2 · מערכת", "מקבלת מצלמות ✓", cut.length ? "מנותקות בכוונה: " + cut.join(", ") + " (זוהה)" : (cams.map((c) => c.camera_id).join(", ") || "—"), "ok");
+  }
+
+  // 3 + 4: tables and agreement
+  let s3 = step("3 · שולחנות", "—", "", "wait"), s4 = step("4 · התאמה לאמת", "—", "", "wait");
+  let rows = "", verdict = ["wait", "בודק…"], accText = "";
+  if (truth && tables && disc && cfg) {
+    const { map, cover, live } = mapTables(truth, disc.slots, tables);
+    const byId = Object.fromEntries(tables.map((t) => [t.table_id, t]));
+    const total = truth.tables.length;
+    const found = truth.tables.filter((t) => (map[t.table_id] || []).length).length;
+    const dup = truth.tables.filter((t) => (map[t.table_id] || []).length > 1).length;
+    const extra = tables.length - Object.values(map).flat().length;
+    s3 = step("3 · שולחנות", `${found}/${total} זוהו` + (found === total ? " ✓" : ""),
+      (dup ? `${dup} נראים משתי מצלמות (מופיעים פעמיים עד מיזוג)` : "כל שולחן פעם אחת") + (extra > 0 ? ` · ${extra} לא תואמים לשולחן אמיתי` : ""),
+      found === total ? (extra > 0 ? "wait" : "ok") : "wait");
+    let ok = 0, wait = 0, bad = 0; const badIds = [];
+    const feedNow = [];
+    for (const t of truth.tables) {
+      const ids = map[t.table_id] || [];
+      const trkRows = ids.map((i) => byId[i]).filter(Boolean);
+      const info = { cover: cover[t.table_id], live: live[t.table_id] };
+      const [status, text] = judge(t, trkRows, info, cfg, now);
+      if (status === "ok") ok++; else if (status === "wait") wait++; else if (status === "bad") { bad++; badIds.push(t.table_id); }
+      const primary = trkRows[0];
+      const ppl = primary ? `${t.people_count} / ${primary.people_count}` : `${t.people_count} / —`;
+      const flags = primary ? (primary.flags || []).filter((f) => f !== "low_confidence").map((f) => ({ needs_waiter: "צריך מלצר", stale: "ישן" }[f] || f)).join(", ") : "";
+      const exp = EXP[t.detail_state];
+      rows += `<tr class="${status}"><td><b>${esc(t.table_id)}</b></td><td>${LAB[t.detail_state]}${t.alert ? " ⚠" : ""}</td><td>${TLAB[exp]}</td>` +
+        `<td>${primary ? TLAB[primary.occupancy] || primary.occupancy : "—"}${trkRows.length > 1 ? ` <span class="note">(+${trkRows.length - 1} כפול)</span>` : ""}</td>` +
+        `<td>${ppl}</td><td>${flags || "—"}</td><td class="res">${status === "ok" ? "✓" : status === "bad" ? "✗" : "…"} <span class="note">${esc(text)}</span></td></tr>`;
+
+      // feed: truth changes and the tracker's answer, with delay
+      const prev = st.prevTruth[t.table_id];
+      if (prev !== undefined && prev !== t.detail_state) {
+        log("sim", `${t.table_id}: ${LAB[prev]} ← ${LAB[t.detail_state]}`);
+        if (EXP[prev] !== EXP[t.detail_state] && trkRows.length) st.pending[t.table_id] = { exp: EXP[t.detail_state], at: now };
+      }
+      if (t.alert && !(st.prevAlert || {})[t.table_id]) log("sim", `${t.table_id}: התראה בסימולטור (${t.alert === "NEEDS_WAITER" ? "צריך מלצר" : "מלוכלך הרבה זמן"})`);
+      st.prevTruth[t.table_id] = t.detail_state;
+      (st.prevAlert = st.prevAlert || {})[t.table_id] = t.alert;
+      const pend = st.pending[t.table_id];
+      if (pend && trkRows.some((r) => r.occupancy === pend.exp)) {
+        const lat = (now - pend.at) / 1000;
+        log("sys", `${t.table_id}: המערכת זיהתה "${TLAB[pend.exp]}" ${lat < 1.2 ? "מיד" : "אחרי " + lat.toFixed(0) + " שנ׳"} ✓`);
+        delete st.pending[t.table_id];
+      }
+      for (const r of trkRows) {
+        const key = t.table_id + "|" + r.table_id, was = st.prevTrk[key] || [];
+        const nf = (r.flags || []).includes("needs_waiter"), wf = was.includes("needs_waiter");
+        if (nf && !wf && key in st.prevTrk) log("alert", `${t.table_id}: המערכת העלתה התראה "צריך מלצר"`);
+        if (!nf && wf) log("sys", `${t.table_id}: התראת "צריך מלצר" ירדה`);
+        st.prevTrk[key] = r.flags || [];
+      }
+    }
+    // accuracy over the last minute
+    st.hist.push({ at: now, ok, n: ok + bad });
+    st.hist = st.hist.filter((h) => now - h.at < 60000);
+    const hs = st.hist.reduce((a, h) => [a[0] + h.ok, a[1] + h.n], [0, 0]);
+    accText = hs[1] ? `דיוק בדקה האחרונה: ${Math.round(100 * hs[0] / hs[1])}%` : "";
+    s4 = step("4 · התאמה לאמת", `${ok}/${total} תואמים` + (bad ? ` · ${bad} שגויים` : ""), wait ? `${wait} מתעדכנים` : "כל השולחנות שנבדקו תואמים", bad ? "bad" : wait ? "wait" : "ok");
+    if (s1.includes('step bad') || s2.includes('step bad')) verdict = ["bad", "יש תקלה בצנרת: ראו כרטיס 1 או 2"];
+    else if (bad) verdict = ["bad", `לא תואם ב-${bad} שולחנות: ${badIds.join(", ")}`];
+    else if (found < total) verdict = ["wait", `מגלה שולחנות… ${found}/${total}`];
+    else if (wait) verdict = ["wait", `מתעדכן… ${ok}/${total} תואמים`];
+    else verdict = ["ok", `עובד ✓ כל ${total} השולחנות תואמים לסימולטור`];
+  } else if (!truth) verdict = ["bad", "הסימולטור לא זמין"];
+  else if (!tables) verdict = ["bad", "המערכת לא זמינה"];
+
+  $("#steps").innerHTML = s1 + s2 + s3 + s4;
+  $("#tbl").innerHTML = rows ? `<table><thead><tr><th>שולחן</th><th>אמת בסימולטור</th><th>המערכת אמורה להראות</th><th>המערכת מראה</th><th>אנשים (אמת / מערכת)</th><th>התראות במערכת</th><th>תוצאה</th></tr></thead><tbody>${rows}</tbody></table>` : "";
+  const v = $("#verdict"); v.className = verdict[0]; v.textContent = verdict[1];
+  $("#acc").textContent = accText;
+  $("#feed").innerHTML = st.feed.map((f) => `<div><span class="tm">${f.at}</span><span class="tag ${f.tag}">${f.tag === "sim" ? "אמת" : f.tag === "alert" ? "התראה" : "מערכת"}</span>${esc(f.text)}</div>`).join("") || '<div class="note">עוד לא קרה כלום. לחצו על כפתור בלשונית "תרחישים" בסימולטור.</div>';
+  document.title = (verdict[0] === "ok" ? "✓ " : verdict[0] === "bad" ? "✗ " : "… ") + "סימולטור + מערכת";
+}
+setInterval(() => poll().catch((e) => { $("#verdict").className = "bad"; $("#verdict").textContent = "שגיאה בבדיקה: " + e.message; }), 1000);
+poll();
 </script>
 </body>
 </html>

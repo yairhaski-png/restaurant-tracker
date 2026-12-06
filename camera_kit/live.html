@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מה המערכת רואה</title>
+<style>
+  :root { --bg:#0e1218; --panel:#161c25; --line:#263040; --text:#e8edf4; --muted:#8e9bb0;
+          --empty:#2fb67c; --wait:#f2d13b; --dine:#3b82f6; --dirty:#f08a24; --cust:#6ea8ff; --staff:#ff5ca8; --bad:#ef4444; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,-apple-system,"Segoe UI",Arial,sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; margin-inline-end:8px; }
+  .step { display:flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  .step i { width:9px; height:9px; border-radius:50%; background:var(--muted); }
+  .step.ok i { background:var(--empty); } .step.bad { border-color:var(--bad); } .step.bad i { background:var(--bad); }
+  .step small { color:var(--muted); }
+  a { color:#8fb4ff; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:14px; padding:14px; }
+  @media (max-width: 1000px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .view { position:relative; background:#000; border-radius:8px; overflow:hidden; line-height:0; }
+  canvas { width:100%; height:auto; display:block; cursor:pointer; }
+  .wait { padding:60px 20px; text-align:center; color:var(--muted); line-height:1.6; }
+  .layers { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; line-height:1; }
+  .layers label { display:flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; font-size:13px; cursor:pointer; user-select:none; }
+  .layers label.on { border-color:#5b8def; background:#1b2434; }
+  .layers input { display:none; }
+  .key { display:flex; flex-wrap:wrap; gap:12px; margin-top:10px; font-size:12px; color:var(--muted); line-height:1; }
+  .key i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-inline-end:5px; vertical-align:-1px; }
+  h2 { margin:0 0 8px; font-size:13px; color:var(--muted); font-weight:600; }
+  .tcard { border:1px solid var(--line); border-radius:10px; padding:9px 11px; margin-bottom:8px; cursor:pointer; }
+  .tcard.sel { border-color:#5b8def; background:#1b2434; }
+  .tcard .top { display:flex; align-items:center; gap:8px; font-weight:600; }
+  .tcard .sw { width:12px; height:12px; border-radius:3px; }
+  .why { font-size:13px; color:#cdd6e4; margin-top:5px; }
+  .sys { font-size:13px; margin-top:6px; padding-top:6px; border-top:1px dashed var(--line); color:#cdd6e4; }
+  .sys b { color:#fff; }
+  .flag { display:inline-block; background:#5a1d1d; color:#ffb4b4; border-radius:6px; padding:1px 7px; font-size:12px; margin-inline-start:4px; }
+  .muted { color:var(--muted); }
+  .raw { font-size:12px; color:var(--muted); max-height:160px; overflow:auto; }
+  .raw div { padding:2px 0; border-top:1px solid var(--line); }
+  .err { color:#ffb4b4; font-size:13px; margin-top:8px; }
+  .tmpb { display:inline-block; background:#ffcf99; color:#4d2a00; border-radius:4px; padding:0 6px; font-size:11px; font-weight:700; margin-inline:4px; vertical-align:middle; }
+  .tmp { color:#ffb870 !important; border-color:#ffb870 !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>מה המערכת רואה</h1>
+  <div class="step" id="sCam"><i></i>מצלמה <small id="sCamT"></small></div>
+  <div class="step" id="sDet"><i></i>גלאי <small id="sDetT"></small><span class="tmpb" id="sDetTmp" hidden>זמני</span></div>
+  <div class="step" id="sTables"><i></i>שולחנות <small id="sTablesT"></small></div>
+  <div class="step" id="sSend"><i></i>נשלח למערכת <small id="sSendT"></small></div>
+  <div class="step" id="sTrk"><i></i>המערכת החליטה <small id="sTrkT"></small></div>
+  <a id="dash" target="_blank" style="margin-inline-start:auto">לוח הבקרה ←</a>
+</header>
+<main>
+  <section class="card">
+    <div class="view" id="view"><div class="wait" id="wait">מחכה לפריים הראשון מהמצלמה...</div><canvas id="cv" hidden></canvas></div>
+    <div class="layers" id="layers"></div>
+    <div class="key">
+      <span><i style="background:var(--empty)"></i>פנוי</span><span><i style="background:var(--wait)"></i>מחכים להזמנה</span>
+      <span><i style="background:var(--dine)"></i>אוכלים</span><span><i style="background:var(--dirty)"></i>מלוכלך</span>
+      <span><i style="background:var(--cust)"></i>לקוח</span><span><i style="background:var(--staff)"></i>צוות</span>
+      <span><i style="background:#9be39b"></i>חפץ על השולחן (נספר)</span><span><i style="background:#777"></i>הגלאי ראה אבל המערכת מתעלמת</span>
+    </div>
+    <div class="err" id="err" hidden></div>
+  </section>
+  <aside>
+    <div class="card" style="margin-bottom:14px">
+      <h2>איך כל שולחן נקבע (לחץ על שולחן בתמונה או ברשימה)</h2>
+      <div id="tables"><div class="muted">אין שולחנות בפריים</div></div>
+    </div>
+    <div class="card">
+      <h2>כל מה שהגלאי מצא בפריים הזה</h2>
+      <div class="raw" id="raw"></div>
+    </div>
+  </aside>
+</main>
+<script>
+const KIND = {table_empty:["פנוי","--empty"], table_waiting_order:["מחכים להזמנה","--wait"], table_dining:["אוכלים","--dine"], table_dirty:["מלוכלך","--dirty"]};
+const OCC = {FREE:"פנוי", WAITING_ORDER:"מחכים להזמנה", OCCUPIED:"תפוס", DINING:"אוכלים", DIRTY:"מלוכלך"};
+const FLAG = {needs_waiter:"צריך מלצר", stale:"אין מידע עדכני", low_confidence:"ביטחון נמוך"};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $ = s => document.querySelector(s);
+const layers = {raw:true, tables:true, people:true, system:true};
+const LAYER_NAMES = {raw:"כל מה שהגלאי מצא", tables:"שולחנות", people:"אנשים", system:"מה המערכת החליטה"};
+let snap = null, sel = null, img = new Image(), imgFor = "";
+
+$('#dash').href = location.protocol + "//" + location.hostname + ":8000";
+$('#layers').innerHTML = Object.keys(layers).map(k => `<label class="on" data-k="${k}"><input type="checkbox" checked>${LAYER_NAMES[k]}</label>`).join("");
+$('#layers').onclick = e => { const l = e.target.closest("label"); if (!l) return; e.preventDefault(); const k = l.dataset.k; layers[k] = !layers[k]; l.classList.toggle("on", layers[k]); draw(); };
+
+function why(t) {
+  const n = t.customers, it = t.items;
+  switch (t.why) {
+    case "model_class": return `המודל שלך סימן את השולחן כ"${KIND[t.kind][0]}". ${n} לקוחות ו-${t.staff} אנשי צוות סביבו.`;
+    case "seated_nothing": return `${n} אנשים ליד השולחן ואין עליו כלום ← מחכים להזמנה`;
+    case "seated_items": return `${n} אנשים ליד השולחן ו-${it} חפצים עליו ← אוכלים`;
+    case "gone_items": return `אף אחד ליד השולחן ויש עליו ${it} חפצים ← מלוכלך`;
+    case "gone_nothing": return `אף אחד ליד השולחן ואין עליו כלום ← פנוי`;
+  }
+  return "";
+}
+function sysText(t) {
+  const k = t.tracker;
+  if (!k) return `<span class="muted">המערכת עדיין לא קלטה את השולחן הזה</span>`;
+  if (!k.table_id) return `<span class="muted">המערכת מתחילה ללמוד אותו (${k.sightings} מבטים, צריך 5 לאורך 8 שניות לפחות)</span>`;
+  const flags = (k.flags || []).map(f => `<span class="flag">${FLAG[f] || f}</span>`).join("");
+  const w = k.waiting_seconds ? ` · מחכה ${Math.round(k.waiting_seconds)} שנ'` : "";
+  return `המערכת קוראת לו <b>${k.table_id}</b>: <b>${OCC[k.occupancy] || k.occupancy}</b>, ${k.people_count} אנשים${w}${flags}`;
+}
+function box(ctx, b, sx, sy) { return [b[0]*sx, b[1]*sy, (b[2]-b[0])*sx, (b[3]-b[1])*sy]; }
+function label(ctx, text, x, y, color, opts) {
+  opts = opts || {};
+  ctx.direction = "ltr"; ctx.textAlign = "left";
+  const fs = opts.fs || 11;
+  ctx.font = `600 ${fs}px system-ui, Arial`;
+  const pad = 3, w = ctx.measureText(text).width + pad * 2, h = fs + 4;
+  y = Math.max(y, h); x = Math.min(x, ctx.canvas.width - w);
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = color; ctx.fillRect(x, y - h, w, h);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#000"; ctx.fillText(text, x + pad, y - 3);
+}
+function strokeOnly(ctx, x, y, w, h, color, line, dashed) {
+  ctx.strokeStyle = color; ctx.lineWidth = line;
+  if (dashed) ctx.setLineDash([4, 3]); else ctx.setLineDash([]);
+  ctx.strokeRect(x + line/2, y + line/2, Math.max(1, w - line), Math.max(1, h - line));
+  ctx.setLineDash([]);
+}
+function draw() {
+  if (!snap || !snap.image) return;
+  const cv = $('#cv'), ctx = cv.getContext("2d");
+  if (cv.width !== img.naturalWidth) { cv.width = img.naturalWidth; cv.height = img.naturalHeight; }
+  ctx.drawImage(img, 0, 0);
+  const sx = cv.width / snap.width, sy = cv.height / snap.height;
+  if (layers.raw) for (const r of snap.raw) {
+    if (r.role === "table_or_person") continue;
+    const item = r.role === "item";
+    const [x, y, w, h] = box(ctx, r.xyxy, sx, sy);
+    strokeOnly(ctx, x, y, w, h, item ? "#9be39b" : "#7a8291", 1, true);
+    label(ctx, `${r.name} ${(r.conf*100|0)}%`, x, y, item ? "#9be39b" : "#9aa3b2", {fs:10});
+  }
+  if (layers.tables) snap.tables.forEach((t, i) => {
+    if (i === sel) return;
+    const c = css(KIND[t.kind][1]);
+    const [x, y, w, h] = box(ctx, t.xyxy, sx, sy);
+    strokeOnly(ctx, x, y, w, h, c, 2);
+    let text = `${KIND[t.kind][0]}`;
+    if (layers.system && t.tracker && t.tracker.table_id) text = `${t.tracker.table_id}: ${OCC[t.tracker.occupancy] || ""}` + ((t.tracker.flags||[]).includes("needs_waiter") ? " ⚠" : "");
+    label(ctx, text, x, y, c, {fs:11});
+  });
+  if (layers.people) for (const p of snap.people) {
+    const c = css(p.role === "staff" ? "--staff" : "--cust");
+    const [x, y, w, h] = box(ctx, p.xyxy, sx, sy);
+    strokeOnly(ctx, x, y, w, h, c, 1);
+    if (p.table != null && sel != null && p.table === sel) {
+      const t = snap.tables[p.table];
+      ctx.strokeStyle = c; ctx.setLineDash([3, 4]); ctx.beginPath();
+      ctx.moveTo(x + w/2, y + h/2); ctx.lineTo((t.xyxy[0]+t.xyxy[2])/2*sx, (t.xyxy[1]+t.xyxy[3])/2*sy); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  if (layers.tables && sel != null && snap.tables[sel]) {
+    const t = snap.tables[sel], c = css(KIND[t.kind][1]);
+    const [x, y, w, h] = box(ctx, t.xyxy, sx, sy);
+    strokeOnly(ctx, x, y, w, h, "#fff", 4);
+    strokeOnly(ctx, x, y, w, h, c, 2);
+    let text = `${KIND[t.kind][0]} · ${t.customers} אנשים`;
+    if (layers.system && t.tracker && t.tracker.table_id) text = `${t.tracker.table_id}: ${OCC[t.tracker.occupancy] || ""}` + ((t.tracker.flags||[]).includes("needs_waiter") ? " ⚠ צריך מלצר" : "");
+    label(ctx, text, x, y, c, {fs:13});
+  }
+}
+function render() {
+  const s = snap.stats, step = (id, ok, text) => { $(id).className = "step " + (ok === null ? "" : ok ? "ok" : "bad"); $(id + "T").textContent = text; };
+  step("#sCam", s.camera_connected, s.camera_connected ? `${s.fps} פריימים/שנ'` : "לא מחובר");
+  step("#sDet", snap.ready !== false, `${snap.mode === "coco" ? "YOLO כללי" : "המודל שלך"} · ${s.detect_ms} מ"ש · ${snap.raw.length} תיבות`);
+  step("#sTables", snap.tables.length > 0, `${snap.tables.length} שולחנות · ${snap.people.length} אנשים`);
+  step("#sSend", s.post_error ? false : (s.posted > 0 ? true : null), s.post_error ? s.post_error : `${s.posted} פריימים נשלחו`);
+  $('#sDetTmp').hidden = snap.mode !== "coco"; $('#sDet').classList.toggle("tmp", snap.mode === "coco");
+  const learned = snap.tables.filter(t => t.tracker && t.tracker.table_id).length;
+  step("#sTrk", snap.tracker.ok ? learned > 0 : false, snap.tracker.ok ? `${learned} שולחנות מוכרים` : "המערכת לא עונה");
+  $('#tables').innerHTML = snap.tables.length ? snap.tables.map((t, i) => `
+    <div class="tcard ${i === sel ? "sel" : ""}" data-i="${i}">
+      <div class="top"><span class="sw" style="background:var(${KIND[t.kind][1]})"></span>שולחן בפריים #${i + 1} · ${KIND[t.kind][0]}<span class="muted" style="margin-inline-start:auto">${(t.conf*100|0)}%</span></div>
+      <div class="why">${snap.mode === "coco" ? '<span class="tmpb">זמני · כלל, לא מודל מאומן</span> ' : ""}${why(t)}</div><div class="sys">${sysText(t)}</div></div>`).join("") : `<div class="muted">הגלאי לא מצא שולחן בפריים. אם זה קורה כל הזמן: הגדל את --imgsz, או שהמצלמה גבוהה/רחוקה מדי למודל הכללי.</div>`;
+  $('#raw').innerHTML = snap.raw.length ? snap.raw.slice().sort((a, b) => b.conf - a.conf).map(r => `<div>${r.name} · ${(r.conf*100|0)}% ${r.role === "item" ? "· חפץ שנספר על השולחן" : r.used ? "" : "· <i>מתעלמים</i>"}</div>`).join("") : "כלום";
+}
+$('#tables').onclick = e => { const c = e.target.closest(".tcard"); if (!c) return; sel = +c.dataset.i === sel ? null : +c.dataset.i; render(); draw(); };
+$('#cv').onclick = e => {
+  if (!snap) return; const r = e.target.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * snap.width, y = (e.clientY - r.top) / r.height * snap.height;
+  let best = null, area = 1e18;
+  snap.tables.forEach((t, i) => { const b = t.xyxy; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) { const a = (b[2]-b[0])*(b[3]-b[1]); if (a < area) { area = a; best = i; } } });
+  sel = best === sel ? null : best; render(); draw();
+};
+async function tick() {
+  try {
+    const r = await (await fetch("/snapshot", {cache:"no-store"})).json();
+    $('#err').hidden = true;
+    if (r.ready) {
+      snap = r; render();
+      img.onload = () => { $('#wait').hidden = true; $('#cv').hidden = false; draw(); };
+      img.src = "data:image/jpeg;base64," + r.image;
+    }
+  } catch (e) { $('#err').hidden = false; $('#err').textContent = "אין חיבור לתוכנת המצלמה (run_camera.py רץ?)"; }
+  setTimeout(tick, 400);
+}
+tick();
+</script>
+</body>
+</html>

@@ -6,8 +6,10 @@
   python3 start_with_simulator.py --known-ids           # use the simulator's table ids instead of discovering tables
 
 Left side: the simulator (3D restaurant, its cameras). Right side: the tracker's dashboard,
-filling in on its own as the cameras report. Press Edit on the dashboard to rename or merge tables.
-Ctrl-C stops everything.
+filling in on its own as the cameras report. Along the bottom, a check panel compares the tracker with the
+simulator's own ground truth and says whether everything works. The simulator's "scenarios" tab has buttons
+that create situations (seat a party, make waiters ignore a table, cut a camera ...).
+Press Edit on the dashboard to rename or merge tables. Ctrl-C stops everything.
 """
 import argparse
 import atexit
@@ -64,6 +66,13 @@ def main():
 
     # The page that puts both side by side lives next to the simulator so they share an origin.
     shutil.copy(HERE / "combined.html", sim_dir / "combined.html")
+
+    # Add the "scenarios" tab to the simulator (a backup of the original is kept next to it).
+    try:
+        sim_file = sim_dir / "restaurant_sim.html"
+        subprocess.run([sys.executable, str(HERE / "patch_simulator.py"), str(sim_file)], check=True)
+    except subprocess.CalledProcessError:
+        print("warning: could not add the scenarios tab to the simulator; it will run without it")
 
     data = HERE / "data"
     data.mkdir(exist_ok=True)
