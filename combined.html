@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Restaurant simulator + table tracker</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0e1218; color: #e8edf4; font: 14px system-ui, sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr; }
+  header { padding: 8px 14px; border-bottom: 1px solid #263040; background: #161c25; display: flex; gap: 14px; align-items: center; }
+  header b { font-size: 15px; }
+  #state { color: #8e9bb0; flex: 1; }
+  main { display: grid; grid-template-columns: 1.15fr 1fr; min-height: 0; }
+  iframe { width: 100%; height: 100%; border: 0; border-inline-end: 1px solid #263040; background: #0e1218; }
+  label { color: #8e9bb0; }
+</style>
+</head>
+<body>
+<header>
+  <b>Simulator (left) &rarr; table tracker (right)</b>
+  <span id="state">starting the simulator stream…</span>
+  <label>Tracker address <input id="tracker" value="http://localhost:8000" size="22"></label>
+</header>
+<main>
+  <iframe id="sim" src="/"></iframe>
+  <iframe id="trk"></iframe>
+</main>
+<script>
+  const sim = document.getElementById("sim"), trk = document.getElementById("trk"), state = document.getElementById("state");
+  const input = document.getElementById("tracker");
+  const loadTracker = () => { trk.src = input.value; };
+  input.onchange = loadTracker; loadTracker();
+
+  // The simulator only sends video and truth once "start streaming" is pressed in its
+  // stream tab. Press it for the user, as soon as the page is ready.
+  let tries = 0;
+  const timer = setInterval(() => {
+    tries++;
+    try {
+      const doc = sim.contentDocument;
+      const tab = doc.querySelector('#tabs button[data-t="stream"]');
+      if (!tab) return;
+      tab.click();
+      const go = doc.querySelector("#stGo");
+      if (!go) return;
+      if (!go.classList.contains("on")) go.click();
+      state.textContent = "streaming: the tracker is receiving the cameras. Keep this tab visible.";
+      clearInterval(timer);
+    } catch (e) {
+      state.textContent = "could not start the stream by itself: open the stream tab in the simulator and press start";
+      clearInterval(timer);
+    }
+    if (tries > 60) { clearInterval(timer); state.textContent = "press start in the simulator's stream tab"; }
+  }, 500);
+</script>
+</body>
+</html>
